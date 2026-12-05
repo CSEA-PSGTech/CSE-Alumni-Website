@@ -132,4 +132,10 @@ export async function fetchAlumniData(csvPath = './data/psg_cse_alumni.csv'): Pr
         linkedinUrl: (row['LinkedIn URL'] ?? '').trim(),
       }
     })
+    .sort((a, b) => {
+      const yearA = /^\d+$/.test(a.year) ? Number(a.year) : Number.POSITIVE_INFINITY
+      const yearB = /^\d+$/.test(b.year) ? Number(b.year) : Number.POSITIVE_INFINITY
+      if (yearA !== yearB) return yearA - yearB
+      return a.name.localeCompare(b.name)
+    })
 }
