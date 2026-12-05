@@ -4,11 +4,46 @@ import { Card, CardContent } from '@/components/ui/card'
 import { Badge } from '@/components/ui/badge'
 import { getInitials, type AlumniRecord } from '@/lib/alumni'
 
+const COMPANY_LOGOS = [
+  'airbus',
+  'amazon',
+  'anthropic',
+  'cisco',
+  'citi',
+  'google',
+  'nvidia',
+  'qualcomm',
+  'yahoo',
+  'fidelity',
+  'sap'
+] as const
+
 function getCompanySlug(company: string): string {
   return company
     .toLowerCase()
     .replace(/[^a-z0-9]+/g, '-')
     .replace(/^-|-$/g, '')
+}
+
+function resolveCompanyLogoSlug(company: string): string {
+  const slug = getCompanySlug(company)
+  if (!slug) return ''
+
+  const tokens = slug.split('-')
+  // Prefer exact match, then longest token/prefix match so "citi-india" -> "citi".
+  const exact = COMPANY_LOGOS.find((logo) => logo === slug)
+  if (exact) return exact
+
+  const sorted = [...COMPANY_LOGOS].sort((a, b) => b.length - a.length)
+  const tokenMatch = sorted.find((logo) => {
+    const logoTokens = logo.split('-')
+    if (logoTokens.length === 1) {
+      return tokens.includes(logo)
+    }
+    return slug.startsWith(`${logo}-`) || slug.includes(`-${logo}-`) || slug.endsWith(`-${logo}`)
+  })
+
+  return tokenMatch ?? slug
 }
 
 function deduplicateCaseInsensitive(items: string[]): string[] {
@@ -23,7 +58,7 @@ function deduplicateCaseInsensitive(items: string[]): string[] {
 
 function CompanyRow({ company }: { company: string }) {
   const [iconError, setIconError] = useState(false)
-  const slug = getCompanySlug(company)
+  const slug = resolveCompanyLogoSlug(company)
   const hasCustomIcon = Boolean(slug) && !iconError
 
   return (
