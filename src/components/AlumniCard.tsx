@@ -67,6 +67,7 @@ function CompanyRow({ company }: { company: string }) {
         <img
           src={`./companies/${slug}.png`}
           alt={`${company} logo`}
+          loading="lazy"
           onError={() => setIconError(true)}
           className="h-6 w-6 shrink-0 rounded-sm object-contain"
         />
@@ -99,6 +100,7 @@ export function AlumniCard({ alumni }: { alumni: AlumniRecord }) {
               <img
                 src={alumni.profilePic}
                 alt={alumni.name}
+                loading="lazy"
                 referrerPolicy="no-referrer"
                 onError={() => setImgError(true)}
                 className="h-full w-full object-cover"

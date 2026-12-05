@@ -6,12 +6,15 @@ import { Input } from '@/components/ui/input'
 import { fetchAlumniData, type AlumniRecord } from '@/lib/alumni'
 import { fuzzyScore } from '@/lib/fuzzy'
 
+const PAGE_SIZE = 24
+
 export function App() {
   const [alumni, setAlumni] = useState<AlumniRecord[]>([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
 
   const [query, setQuery] = useState('')
+  const [visibleCount, setVisibleCount] = useState(PAGE_SIZE)
 
   useEffect(() => {
     let active = true
@@ -64,6 +67,11 @@ export function App() {
       .map((entry) => entry.item)
   }, [alumni, query])
 
+  const visibleAlumni = useMemo(
+    () => filtered.slice(0, visibleCount),
+    [filtered, visibleCount]
+  )
+  const hasMore = visibleCount < filtered.length
   const hasActiveFilters = query !== ''
 
   return (
@@ -110,7 +118,10 @@ export function App() {
             <Search className="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-slate-400" />
             <Input
               value={query}
-              onChange={(e) => setQuery(e.target.value)}
+              onChange={(e) => {
+                setQuery(e.target.value)
+                setVisibleCount(PAGE_SIZE)
+              }}
               placeholder="Search by name, company, designation, course, or batch..."
               aria-label="Search alumni"
               className="pl-9"
@@ -120,7 +131,10 @@ export function App() {
           {hasActiveFilters && (
             <button
               type="button"
-              onClick={() => setQuery('')}
+              onClick={() => {
+                setQuery('')
+                setVisibleCount(PAGE_SIZE)
+              }}
               className="inline-flex h-10 shrink-0 items-center gap-1 rounded-lg border border-slate-200 bg-white px-3 text-sm font-medium text-slate-600 transition-colors hover:bg-slate-100 hover:text-slate-900"
             >
               <X className="h-3.5 w-3.5" />
@@ -153,11 +167,28 @@ export function App() {
             </p>
           </div>
         ) : (
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
-            {filtered.map((item) => (
-              <AlumniCard key={item.id} alumni={item} />
-            ))}
-          </div>
+          <>
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
+              {visibleAlumni.map((item) => (
+                <AlumniCard key={item.id} alumni={item} />
+              ))}
+            </div>
+
+            <div className="mt-8 flex flex-col items-center gap-3">
+              <p className="text-xs text-slate-500">
+                Showing {visibleAlumni.length} of {filtered.length} alumni
+              </p>
+              {hasMore && (
+                <button
+                  type="button"
+                  onClick={() => setVisibleCount((count) => count + PAGE_SIZE)}
+                  className="inline-flex h-10 items-center justify-center rounded-lg border border-slate-200 bg-white px-5 text-sm font-medium text-slate-700 shadow-2xs transition-colors hover:border-blue-300 hover:bg-blue-50 hover:text-blue-700"
+                >
+                  Load more ({filtered.length - visibleAlumni.length} remaining)
+                </button>
+              )}
+            </div>
+          </>
         )}
       </main>
     </div>
