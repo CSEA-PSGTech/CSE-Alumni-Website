@@ -1,10 +1,84 @@
 @import "tailwindcss";
 
+@theme {
+  --font-sans: "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --font-serif: "Newsreader", Georgia, "Times New Roman", serif;
+  --font-mono: "IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+
 @layer base {
-  body {
-    background-color: #f8fafc;
-    color: #0f172a;
-    font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+  html {
+    background-color: #FAF8F4;
+    color: #111318;
+    font-family: var(--font-sans);
     -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+  }
+
+  body {
+    background-color: #FAF8F4;
+    color: #111318;
+  }
+
+  ::selection {
+    background-color: #1B4DFF;
+    color: #FAF8F4;
+  }
+}
+
+@keyframes editorialFade {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes editorialRevealUp {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 14px, 0);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+@keyframes editorialDrawRule {
+  from {
+    transform: scaleX(0);
+  }
+  to {
+    transform: scaleX(1);
+  }
+}
+
+.animate-editorial-fade {
+  animation: editorialFade 320ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.animate-editorial-up {
+  animation: editorialRevealUp 460ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.animate-editorial-rule {
+  transform-origin: left center;
+  animation: editorialDrawRule 420ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.animate-card-enter {
+  animation: editorialRevealUp 380ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-editorial-fade,
+  .animate-editorial-up,
+  .animate-editorial-rule,
+  .animate-card-enter {
+    animation-duration: 0.01ms !important;
+    animation-delay: 0ms !important;
+    transform: none !important;
   }
 }

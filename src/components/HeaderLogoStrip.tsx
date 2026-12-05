@@ -19,7 +19,7 @@ function LogoItem({ slot }: { slot: LogoSlot }) {
   if (failed) {
     return (
       <div
-        className="flex h-12 min-w-18 items-center justify-center rounded-md border border-dashed border-slate-300 bg-slate-50/80 px-3 text-xs font-semibold tracking-tight text-slate-500"
+        className="flex h-10 min-w-16 items-center justify-center rounded-[2px] border border-dashed border-[#D6D0C4] bg-[#F2EFE9] px-3 font-mono text-[11px] font-medium tracking-wider text-[#525866]"
         title={`Place ${slot.src.replace('./', 'public/')} to display ${slot.alt}`}
       >
         {slot.fallbackLabel}
@@ -32,18 +32,23 @@ function LogoItem({ slot }: { slot: LogoSlot }) {
       src={slot.src}
       alt={slot.alt}
       onError={() => setFailed(true)}
-      className="h-12 w-auto max-w-30 object-contain sm:h-14"
+      className="h-10 w-auto max-w-28 object-contain opacity-90 transition-opacity duration-200 hover:opacity-100 sm:h-11"
     />
   )
 }
 
 export function HeaderLogoStrip() {
   return (
-    <header className="w-full border-b border-slate-200/80 bg-linear-to-b from-white to-blue-50/40">
-      <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-center gap-6 px-4 py-4 sm:gap-10 sm:py-5">
-        {LOGO_SLOTS.map((slot) => (
-          <LogoItem key={slot.src} slot={slot} />
-        ))}
+    <header className="animate-editorial-fade w-full border-b border-[#E2DDD5] bg-[#FAF8F4]">
+      <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-4 px-4 py-4 sm:px-6 sm:py-5">
+        <div className="flex flex-wrap items-center gap-6 sm:gap-9">
+          {LOGO_SLOTS.map((slot) => (
+            <LogoItem key={slot.src} slot={slot} />
+          ))}
+        </div>
+        <span className="hidden font-mono text-[11px] tracking-[0.14em] text-[#8C919B] uppercase md:inline">
+          Est. 1951 · Coimbatore
+        </span>
       </div>
     </header>
   )
