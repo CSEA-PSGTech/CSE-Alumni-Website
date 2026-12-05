@@ -1,9 +1,11 @@
 import { useEffect, useMemo, useState } from 'react'
-import { LayoutGrid, List, Search, X } from 'lucide-react'
+import { ArrowUp, LayoutGrid, List, Search, X } from 'lucide-react'
 import { HeaderLogoStrip } from '@/components/HeaderLogoStrip'
+import { CompanyMarquee } from '@/components/CompanyMarquee'
 import { AlumniCard, AlumniListRow } from '@/components/AlumniCard'
 import { fetchAlumniData, type AlumniRecord } from '@/lib/alumni'
 import { fuzzyScore } from '@/lib/fuzzy'
+import { useCountUp, useRevealOnScroll } from '@/lib/motion'
 
 const PAGE_SIZE = 24
 
@@ -20,6 +22,41 @@ function getDecadeLabel(year: string): string | null {
   return `${decade}s`
 }
 
+function BatchSectionHeader({ year, count }: { year: string; count: number }) {
+  const { ref, isVisible } = useRevealOnScroll<HTMLDivElement>('0px 0px -20px 0px')
+
+  return (
+    <div ref={ref} className="mb-6">
+      <div
+        className={`flex items-baseline justify-between pb-2.5 ${
+          isVisible ? 'animate-editorial-up' : 'opacity-0'
+        }`}
+      >
+        <h2 className="font-serif text-2xl font-normal tracking-tight text-[#111318] sm:text-[1.7rem]">
+          {year === 'Other' ? (
+            <span className="italic text-[#525866]">Batch Unspecified</span>
+          ) : (
+            <>
+              Class of{' '}
+              <span className="font-mono text-xl font-medium text-[#1B4DFF] tabular-nums">
+                {year}
+              </span>
+            </>
+          )}
+        </h2>
+        <span className="font-mono text-[11px] tracking-wider text-[#8C919B] uppercase tabular-nums">
+          {count} {count === 1 ? 'entry' : 'entries'}
+        </span>
+      </div>
+      <div
+        className={`h-px w-full bg-[#111318]/15 ${
+          isVisible ? 'animate-editorial-rule' : 'scale-x-0'
+        }`}
+      />
+    </div>
+  )
+}
+
 export function App() {
   const [alumni, setAlumni] = useState<AlumniRecord[]>([])
   const [loading, setLoading] = useState(true)
@@ -29,6 +66,7 @@ export function App() {
   const [selectedDecade, setSelectedDecade] = useState<string>('all')
   const [viewMode, setViewMode] = useState<ViewMode>('grid')
   const [visibleCount, setVisibleCount] = useState(PAGE_SIZE)
+  const [showBackToTop, setShowBackToTop] = useState(false)
 
   useEffect(() => {
     let active = true
@@ -48,6 +86,14 @@ export function App() {
     return () => {
       active = false
     }
+  }, [])
+
+  useEffect(() => {
+    const onScroll = () => {
+      setShowBackToTop(window.scrollY > 480)
+    }
+    window.addEventListener('scroll', onScroll, { passive: true })
+    return () => window.removeEventListener('scroll', onScroll)
   }, [])
 
   const years = useMemo(() => {
@@ -71,6 +117,9 @@ export function App() {
       alumni.flatMap((a) => a.companies).map((c) => c.toLowerCase()).filter(Boolean)
     ).size
   }, [alumni])
+
+  const animatedAlumniCount = useCountUp(alumni.length, 850)
+  const animatedCompanyCount = useCountUp(companyCount, 850)
 
   const yearSpan = useMemo(() => {
     if (years.length === 0) return '—'
@@ -126,7 +175,9 @@ export function App() {
   const hasActiveFilters = query !== '' || selectedDecade !== 'all'
   const showBatchHeaders = viewMode === 'grid' && query.trim() === ''
   const progressPercent =
-    filtered.length > 0 ? Math.min(100, Math.round((visibleAlumni.length / filtered.length) * 100)) : 0
+    filtered.length > 0
+      ? Math.min(100, Math.round((visibleAlumni.length / filtered.length) * 100))
+      : 0
 
   function resetFilters() {
     setQuery('')
@@ -138,55 +189,92 @@ export function App() {
     <div className="min-h-screen bg-[#FAF8F4] text-[#111318]">
       <HeaderLogoStrip />
 
-      <main className="mx-auto max-w-6xl px-4 py-10 sm:px-6 sm:py-14">
-        {/* Asymmetric Editorial Hero */}
-        <section className="grid grid-cols-1 gap-8 border-b border-[#E2DDD5] pb-10 lg:grid-cols-12 lg:items-end">
-          <div className="lg:col-span-7">
-            <p className="animate-editorial-fade font-mono text-[11px] font-medium tracking-[0.18em] text-[#1B4DFF] uppercase">
-              PSG College of Technology · Department of CSE
-            </p>
-            <h1
-              style={{ animationDelay: '60ms' }}
-              className="animate-editorial-up mt-3 text-4xl font-semibold tracking-[-0.03em] leading-[0.98] text-[#111318] sm:text-5xl lg:text-[3.5rem]"
-            >
-              Computer Science &amp; Engineering{' '}
-              <span className="font-serif font-normal italic text-[#1B4DFF]">
-                Alumni Index
-              </span>
-            </h1>
-          </div>
+      {/* Asymmetric Editorial Hero */}
+      <section className="relative overflow-hidden border-b border-[#E2DDD5]">
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-0 opacity-60"
+          style={{
+            background:
+              'radial-gradient(ellipse 65% 55% at 85% 20%, rgba(27, 77, 255, 0.055), transparent 70%)',
+          }}
+        />
+        <div className="relative mx-auto max-w-6xl px-4 py-12 sm:px-6 sm:py-16">
+          <div className="grid grid-cols-1 gap-8 lg:grid-cols-12 lg:items-end">
+            <div className="lg:col-span-7">
+              <div className="overflow-hidden">
+                <p className="animate-editorial-mask font-mono text-[11px] font-medium tracking-[0.2em] text-[#1B4DFF] uppercase">
+                  PSG College of Technology · Department of CSE
+                </p>
+              </div>
+              <h1 className="mt-4 text-4xl font-semibold tracking-[-0.03em] leading-[0.98] text-[#111318] sm:text-5xl lg:text-[3.75rem]">
+                <span className="block overflow-hidden pb-1">
+                  <span
+                    style={{ animationDelay: '70ms' }}
+                    className="animate-editorial-mask block"
+                  >
+                    Computer Science
+                  </span>
+                </span>
+                <span className="block overflow-hidden pb-1">
+                  <span
+                    style={{ animationDelay: '150ms' }}
+                    className="animate-editorial-mask block"
+                  >
+                    &amp; Engineering{' '}
+                    <span className="font-serif font-normal italic text-[#1B4DFF]">
+                      Alumni Index
+                    </span>
+                  </span>
+                </span>
+              </h1>
+            </div>
 
-          <div
-            style={{ animationDelay: '120ms' }}
-            className="animate-editorial-up flex flex-col justify-between gap-5 lg:col-span-5 lg:pl-6"
-          >
-            <p className="text-[15px] leading-relaxed text-[#525866]">
-              A curated directory of graduates, engineers, researchers, and founders from
-              the Department of Computer Science &amp; Engineering, ordered chronologically
-              by graduating batch.
-            </p>
-            <div className="flex flex-wrap items-center gap-x-5 gap-y-2 border-t border-[#E2DDD5] pt-3.5 font-mono text-xs text-[#525866] tabular-nums">
-              <span>
-                <strong className="font-medium text-[#111318]">{alumni.length}</strong>{' '}
-                Alumni
-              </span>
-              <span className="text-[#C7C1B6]">·</span>
-              <span>
-                <strong className="font-medium text-[#111318]">{companyCount}</strong>{' '}
-                Companies
-              </span>
-              <span className="text-[#C7C1B6]">·</span>
-              <span>
-                <strong className="font-medium text-[#111318]">{yearSpan}</strong>{' '}
-                Batches
-              </span>
+            <div
+              style={{ animationDelay: '220ms' }}
+              className="animate-editorial-up flex flex-col justify-between gap-6 lg:col-span-5 lg:pl-6"
+            >
+              <p className="text-[15px] leading-relaxed text-[#525866]">
+                Celebrating the graduates, researchers, architects, and founders of
+                PSG Tech CSE — chronicled chronologically from our earliest batches to
+                today.
+              </p>
+              <div>
+                <div className="animate-editorial-rule mb-3.5 h-px w-full bg-[#E2DDD5]" />
+                <div className="flex flex-wrap items-center gap-x-5 gap-y-2 font-mono text-xs text-[#525866] tabular-nums">
+                  <span>
+                    <strong className="text-sm font-medium text-[#111318]">
+                      {animatedAlumniCount}
+                    </strong>{' '}
+                    Alumni
+                  </span>
+                  <span className="text-[#C7C1B6]">·</span>
+                  <span>
+                    <strong className="text-sm font-medium text-[#111318]">
+                      {animatedCompanyCount}
+                    </strong>{' '}
+                    Companies
+                  </span>
+                  <span className="text-[#C7C1B6]">·</span>
+                  <span>
+                    <strong className="text-sm font-medium text-[#111318]">
+                      {yearSpan}
+                    </strong>{' '}
+                    Batches
+                  </span>
+                </div>
+              </div>
             </div>
           </div>
-        </section>
+        </div>
+      </section>
 
-        {/* Underlined Search, Decade Rail & View Toggle */}
-        <section className="py-7">
-          <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+      <CompanyMarquee />
+
+      {/* Sticky Frosted-Paper Search & Controls */}
+      <div className="sticky top-0 z-20 border-b border-[#E2DDD5]/80 bg-[#FAF8F4]/92 backdrop-blur-md">
+        <div className="mx-auto max-w-6xl px-4 py-4 sm:px-6">
+          <div className="flex flex-col gap-3.5 sm:flex-row sm:items-center sm:justify-between">
             <div className="relative flex-1">
               <div className="flex items-center gap-3 border-b border-[#111318]/25 pb-2 transition-colors focus-within:border-[#1B4DFF]">
                 <Search className="h-4 w-4 shrink-0 text-[#8C919B]" />
@@ -212,7 +300,6 @@ export function App() {
                   </button>
                 )}
               </div>
-              <div className="animate-editorial-rule pointer-events-none h-px w-full bg-transparent" />
             </div>
 
             <div className="flex items-center justify-between gap-4 sm:justify-end">
@@ -223,7 +310,7 @@ export function App() {
               <div
                 role="group"
                 aria-label="View mode"
-                className="inline-flex items-center border border-[#E2DDD5] bg-white rounded-[2px]"
+                className="inline-flex items-center rounded-[2px] border border-[#E2DDD5] bg-white"
               >
                 <button
                   type="button"
@@ -256,7 +343,7 @@ export function App() {
           </div>
 
           {decades.length > 1 && (
-            <div className="mt-4 flex flex-wrap items-center gap-x-5 gap-y-2">
+            <div className="mt-3 flex flex-wrap items-center gap-x-5 gap-y-2">
               <span className="font-mono text-[11px] tracking-[0.14em] text-[#8C919B] uppercase">
                 Batch Era:
               </span>
@@ -266,7 +353,7 @@ export function App() {
                   setSelectedDecade('all')
                   setVisibleCount(PAGE_SIZE)
                 }}
-                className={`border-b pb-0.5 font-mono text-xs transition-colors ${
+                className={`border-b-2 pb-0.5 font-mono text-xs transition-all duration-200 ${
                   selectedDecade === 'all'
                     ? 'border-[#1B4DFF] font-medium text-[#1B4DFF]'
                     : 'border-transparent text-[#525866] hover:text-[#111318]'
@@ -282,7 +369,7 @@ export function App() {
                     setSelectedDecade(decade)
                     setVisibleCount(PAGE_SIZE)
                   }}
-                  className={`border-b pb-0.5 font-mono text-xs tabular-nums transition-colors ${
+                  className={`border-b-2 pb-0.5 font-mono text-xs tabular-nums transition-all duration-200 ${
                     selectedDecade === decade
                       ? 'border-[#1B4DFF] font-medium text-[#1B4DFF]'
                       : 'border-transparent text-[#525866] hover:text-[#111318]'
@@ -293,8 +380,10 @@ export function App() {
               ))}
             </div>
           )}
-        </section>
+        </div>
+      </div>
 
+      <main className="mx-auto max-w-6xl px-4 py-10 sm:px-6 sm:py-12">
         {/* Directory Content */}
         {loading ? (
           <div className="grid grid-cols-1 gap-x-8 gap-y-10 sm:grid-cols-2 lg:grid-cols-3">
@@ -328,27 +417,10 @@ export function App() {
             </p>
           </div>
         ) : showBatchHeaders ? (
-          <div className="space-y-12">
+          <div className="space-y-14">
             {batchGroups.map((group) => (
               <section key={group.year}>
-                <div className="mb-6 flex items-baseline justify-between border-b border-[#111318]/15 pb-2">
-                  <h2 className="font-serif text-2xl font-normal tracking-tight text-[#111318]">
-                    {group.year === 'Other' ? (
-                      <span className="italic text-[#525866]">Batch Unspecified</span>
-                    ) : (
-                      <>
-                        Class of{' '}
-                        <span className="font-mono text-xl font-medium text-[#1B4DFF] tabular-nums">
-                          {group.year}
-                        </span>
-                      </>
-                    )}
-                  </h2>
-                  <span className="font-mono text-[11px] tracking-wider text-[#8C919B] uppercase tabular-nums">
-                    {group.items.length} {group.items.length === 1 ? 'entry' : 'entries'}
-                  </span>
-                </div>
-
+                <BatchSectionHeader year={group.year} count={group.items.length} />
                 <div className="grid grid-cols-1 gap-x-8 gap-y-10 sm:grid-cols-2 lg:grid-cols-3">
                   {group.items.map((item, idx) => (
                     <AlumniCard key={item.id} alumni={item} index={idx} />
@@ -365,7 +437,7 @@ export function App() {
           </div>
         ) : (
           <div className="border-t border-[#111318]/20">
-            <div className="hidden grid-cols-12 gap-4 border-b border-[#E2DDD5] px-2 py-2.5 font-mono text-[11px] tracking-[0.14em] text-[#8C919B] uppercase md:grid">
+            <div className="hidden grid-cols-12 gap-4 border-b border-[#E2DDD5] px-2.5 py-2.5 font-mono text-[11px] tracking-[0.14em] text-[#8C919B] uppercase md:grid">
               <div className="col-span-4">Alumnus</div>
               <div className="col-span-4">Organization</div>
               <div className="col-span-2">Program</div>
@@ -385,7 +457,7 @@ export function App() {
             </p>
             <div className="h-0.5 w-48 overflow-hidden bg-[#E2DDD5]">
               <div
-                className="h-full bg-[#1B4DFF] transition-all duration-300 ease-out"
+                className="h-full bg-[#1B4DFF] transition-all duration-500 ease-out"
                 style={{ width: `${progressPercent}%` }}
               />
             </div>
@@ -393,7 +465,7 @@ export function App() {
               <button
                 type="button"
                 onClick={() => setVisibleCount((count) => count + PAGE_SIZE)}
-                className="mt-1 inline-flex items-center justify-center rounded-[2px] border border-[#111318] bg-transparent px-7 py-2.5 font-mono text-xs font-medium tracking-[0.16em] text-[#111318] uppercase transition-colors duration-200 hover:bg-[#111318] hover:text-[#FAF8F4]"
+                className="mt-1 inline-flex items-center justify-center rounded-[2px] border border-[#111318] bg-transparent px-7 py-2.5 font-mono text-xs font-medium tracking-[0.16em] text-[#111318] uppercase transition-all duration-200 hover:-translate-y-0.5 hover:bg-[#111318] hover:text-[#FAF8F4]"
               >
                 Load next {Math.min(PAGE_SIZE, filtered.length - visibleAlumni.length)}
               </button>
@@ -401,6 +473,20 @@ export function App() {
           </footer>
         )}
       </main>
+
+      {/* Back to top */}
+      <button
+        type="button"
+        onClick={() => window.scrollTo({ top: 0, behavior: 'smooth' })}
+        aria-label="Back to top"
+        className={`fixed right-6 bottom-6 z-30 inline-flex h-10 w-10 items-center justify-center rounded-[2px] border border-[#111318]/20 bg-[#FAF8F4]/95 text-[#111318] backdrop-blur-sm transition-all duration-300 hover:border-[#1B4DFF] hover:bg-[#1B4DFF] hover:text-[#FAF8F4] ${
+          showBackToTop
+            ? 'translate-y-0 opacity-100'
+            : 'pointer-events-none translate-y-3 opacity-0'
+        }`}
+      >
+        <ArrowUp className="h-4 w-4" />
+      </button>
     </div>
   )
 }

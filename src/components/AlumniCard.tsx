@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { ArrowUpRight, Building2 } from 'lucide-react'
 import { getInitials, type AlumniRecord } from '@/lib/alumni'
+import { useRevealOnScroll } from '@/lib/motion'
 
 const COMPANY_LOGOS = [
   'airbus',
@@ -67,7 +68,7 @@ function CompanyLogo({ company, size = 'md' }: { company: string; size?: 'sm' | 
       alt={`${company} logo`}
       loading="lazy"
       onError={() => setIconError(true)}
-      className={`${boxClass} shrink-0 rounded-[2px] object-contain`}
+      className={`${boxClass} shrink-0 rounded-[2px] object-contain transition-transform duration-200 group-hover:scale-105`}
     />
   )
 }
@@ -86,7 +87,7 @@ function Portrait({
 
   return (
     <div
-      className={`relative ${sizeClass} shrink-0 overflow-hidden rounded-[2px] border border-[#E2DDD5] bg-[#F2EFE9]`}
+      className={`relative ${sizeClass} shrink-0 overflow-hidden rounded-[2px] border border-[#E2DDD5] bg-[#F2EFE9] transition-colors duration-300 group-hover:border-[#1B4DFF]/40`}
     >
       {hasPhoto ? (
         <img
@@ -95,12 +96,12 @@ function Portrait({
           loading="lazy"
           referrerPolicy="no-referrer"
           onError={() => setImgError(true)}
-          className="h-full w-full object-cover grayscale-[35%] contrast-[1.03] transition-all duration-300 ease-out group-hover:scale-[1.04] group-hover:grayscale-0"
+          className="h-full w-full object-cover grayscale-[35%] contrast-[1.03] transition-all duration-500 ease-[cubic-bezier(0.16,1,0.3,1)] group-hover:scale-[1.06] group-hover:grayscale-0"
         />
       ) : (
         <div className="flex h-full w-full flex-col items-center justify-center border-t-2 border-t-[#1B4DFF] bg-[#EFECE5]">
           <span
-            className={`font-serif italic text-[#1B4DFF] ${
+            className={`font-serif italic text-[#1B4DFF] transition-transform duration-300 group-hover:scale-105 ${
               compact ? 'text-sm' : 'text-2xl'
             }`}
           >
@@ -128,21 +129,31 @@ export function AlumniCard({
   alumni: AlumniRecord
   index?: number
 }) {
+  const { ref, isVisible } = useRevealOnScroll<HTMLElement>()
   const designationLines = getDesignationLines(alumni)
-  const delayMs = Math.min((index % 24) * 25, 300)
+  const delayMs = (index % 3) * 55
 
   return (
     <article
-      style={{ animationDelay: `${delayMs}ms` }}
-      className="animate-card-enter group flex h-full flex-col justify-between border-t border-[#E2DDD5] pt-5 transition-colors duration-200 hover:border-[#1B4DFF]"
+      ref={ref}
+      style={{ animationDelay: isVisible ? `${delayMs}ms` : undefined }}
+      className={`group relative flex h-full flex-col justify-between border-t border-[#E2DDD5] pt-5 transition-transform duration-300 ease-[cubic-bezier(0.16,1,0.3,1)] hover:-translate-y-0.5 ${
+        isVisible ? 'animate-card-enter' : 'opacity-0'
+      }`}
     >
+      {/* Sweeping cobalt accent hairline on hover */}
+      <span
+        aria-hidden="true"
+        className="pointer-events-none absolute top-0 left-0 h-[2px] w-full origin-left scale-x-0 bg-[#1B4DFF] transition-transform duration-300 ease-[cubic-bezier(0.16,1,0.3,1)] group-hover:scale-x-100"
+      />
+
       <div>
         <div className="flex items-start gap-4">
           <Portrait alumni={alumni} />
 
           <div className="min-w-0 flex-1">
             <div className="flex items-baseline justify-between gap-2">
-              <h3 className="truncate text-[17px] font-semibold tracking-[-0.015em] text-[#111318]">
+              <h3 className="truncate text-[17px] font-semibold tracking-[-0.015em] text-[#111318] transition-colors duration-200 group-hover:text-[#0F3CC9]">
                 {alumni.name}
               </h3>
               <div className="flex shrink-0 items-center gap-1.5">
@@ -211,18 +222,27 @@ export function AlumniListRow({
   alumni: AlumniRecord
   index?: number
 }) {
+  const { ref, isVisible } = useRevealOnScroll<HTMLElement>()
   const designationLines = getDesignationLines(alumni)
-  const delayMs = Math.min((index % 24) * 20, 260)
+  const delayMs = (index % 8) * 25
 
   return (
     <article
-      style={{ animationDelay: `${delayMs}ms` }}
-      className="animate-card-enter group grid grid-cols-1 gap-3 border-b border-[#E2DDD5] px-2 py-4 transition-colors duration-150 hover:bg-[#F2EFE9]/70 md:grid-cols-12 md:items-center md:gap-4"
+      ref={ref}
+      style={{ animationDelay: isVisible ? `${delayMs}ms` : undefined }}
+      className={`group relative grid grid-cols-1 gap-3 border-b border-[#E2DDD5] px-2.5 py-4 transition-colors duration-200 hover:bg-[#F2EFE9]/80 md:grid-cols-12 md:items-center md:gap-4 ${
+        isVisible ? 'animate-card-enter' : 'opacity-0'
+      }`}
     >
+      <span
+        aria-hidden="true"
+        className="pointer-events-none absolute top-0 left-0 h-full w-[2px] origin-top scale-y-0 bg-[#1B4DFF] transition-transform duration-200 ease-out group-hover:scale-y-100"
+      />
+
       <div className="flex items-center gap-3 md:col-span-4">
         <Portrait alumni={alumni} compact />
         <div className="min-w-0">
-          <h3 className="truncate text-[15px] font-semibold tracking-[-0.01em] text-[#111318]">
+          <h3 className="truncate text-[15px] font-semibold tracking-[-0.01em] text-[#111318] transition-colors group-hover:text-[#0F3CC9]">
             {alumni.name}
           </h3>
           {designationLines.length > 0 && (
