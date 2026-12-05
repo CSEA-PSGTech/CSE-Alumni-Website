@@ -16,11 +16,25 @@ export interface AlumniRecord {
   name: string
   profilePic: string
   company: string
+  companies: string[]
   designation: string
+  designations: string[]
   course: string
   degreeType: string
   year: string
   linkedinUrl: string
+}
+
+/**
+ * Splits a comma-separated CSV field into trimmed, non-empty items while
+ * keeping common corporate suffixes (e.g. ", Inc.", ", Ltd.") attached.
+ */
+export function splitCommaSeparated(value?: string): string[] {
+  if (!value) return []
+  return value
+    .split(/,\s*(?!(?:Inc|LLC|Ltd|LLP|Corp|Co|Pvt)\b\.?)/i)
+    .map((item) => item.trim())
+    .filter(Boolean)
 }
 
 /**
@@ -102,12 +116,16 @@ export async function fetchAlumniData(csvPath = './data/psg_cse_alumni.csv'): Pr
     .map((row, index) => {
       const name = row.Name!.trim()
       const { course, degreeType } = extractPsgCseCourse(row.Education)
+      const company = (row['Latest Company'] ?? '').trim()
+      const designation = (row['Latest Position'] ?? '').trim()
       return {
         id: `${name.toLowerCase().replace(/[^a-z0-9]+/g, '-')}-${index}`,
         name,
         profilePic: (row['Profile Pic'] ?? '').trim(),
-        company: (row['Latest Company'] ?? '').trim(),
-        designation: (row['Latest Position'] ?? '').trim(),
+        company,
+        companies: splitCommaSeparated(company),
+        designation,
+        designations: splitCommaSeparated(designation),
         course,
         degreeType,
         year: (row['PSG Year'] ?? '').trim(),

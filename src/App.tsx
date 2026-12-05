@@ -39,7 +39,9 @@ export function App() {
   }, [alumni])
 
   const companyCount = useMemo(() => {
-    return new Set(alumni.map((a) => a.company.toLowerCase()).filter(Boolean)).size
+    return new Set(
+      alumni.flatMap((a) => a.companies).map((c) => c.toLowerCase()).filter(Boolean)
+    ).size
   }, [alumni])
 
   const filtered = useMemo(() => {

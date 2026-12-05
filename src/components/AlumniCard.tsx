@@ -11,15 +11,49 @@ function getCompanySlug(company: string): string {
     .replace(/^-|-$/g, '')
 }
 
+function deduplicateCaseInsensitive(items: string[]): string[] {
+  const seen = new Set<string>()
+  return items.filter((item) => {
+    const key = item.toLowerCase()
+    if (seen.has(key)) return false
+    seen.add(key)
+    return true
+  })
+}
+
+function CompanyRow({ company }: { company: string }) {
+  const [iconError, setIconError] = useState(false)
+  const slug = getCompanySlug(company)
+  const hasCustomIcon = Boolean(slug) && !iconError
+
+  return (
+    <div className="flex items-center gap-2 text-sm font-medium text-slate-800">
+      {hasCustomIcon ? (
+        <img
+          src={`./companies/${slug}.png`}
+          alt={`${company} logo`}
+          onError={() => setIconError(true)}
+          className="h-6 w-6 shrink-0 rounded-sm object-contain"
+        />
+      ) : (
+        <Building2 className="h-5 w-5 shrink-0 text-blue-600" />
+      )}
+      <span className="leading-snug">{company}</span>
+    </div>
+  )
+}
+
 export function AlumniCard({ alumni }: { alumni: AlumniRecord }) {
   const [imgError, setImgError] = useState(false)
-  const [companyIconError, setCompanyIconError] = useState(false)
   const hasPhoto = Boolean(alumni.profilePic) && !imgError
 
-  const designationText =
-    alumni.designation || (!alumni.company ? (alumni.year ? `Class of ${alumni.year}` : 'PSG CSE') : '')
-  const companySlug = alumni.company ? getCompanySlug(alumni.company) : ''
-  const hasCustomCompanyIcon = Boolean(companySlug) && !companyIconError
+  const uniqueDesignations = deduplicateCaseInsensitive(alumni.designations)
+  const designationLines =
+    uniqueDesignations.length > 0
+      ? uniqueDesignations
+      : alumni.companies.length === 0
+        ? [alumni.year ? `Class of ${alumni.year}` : 'PSG CSE']
+        : []
 
   return (
     <Card className="group flex h-full flex-col justify-between hover:border-blue-300 hover:shadow-md">
@@ -59,26 +93,22 @@ export function AlumniCard({ alumni }: { alumni: AlumniRecord }) {
               )}
             </div>
 
-            {designationText && (
+            {designationLines.length > 0 && (
               <div className="mt-1 flex items-start gap-1.5 text-sm text-slate-600">
                 <Briefcase className="mt-0.5 h-3.5 w-3.5 shrink-0 text-slate-400" />
-                <span className="line-clamp-2 leading-snug">{designationText}</span>
+                <div className="flex min-w-0 flex-col gap-0.5 leading-snug">
+                  {designationLines.map((line) => (
+                    <span key={line}>{line}</span>
+                  ))}
+                </div>
               </div>
             )}
 
-            {alumni.company && (
-              <div className="mt-2 flex items-center gap-2 text-sm font-medium text-slate-800">
-                {hasCustomCompanyIcon ? (
-                  <img
-                    src={`./companies/${companySlug}.png`}
-                    alt={`${alumni.company} logo`}
-                    onError={() => setCompanyIconError(true)}
-                    className="h-6 w-6 shrink-0 rounded-sm object-contain"
-                  />
-                ) : (
-                  <Building2 className="h-5 w-5 shrink-0 text-blue-600" />
-                )}
-                <span className="truncate leading-snug">{alumni.company}</span>
+            {alumni.companies.length > 0 && (
+              <div className="mt-2 flex flex-col gap-1.5">
+                {alumni.companies.map((company) => (
+                  <CompanyRow key={company} company={company} />
+                ))}
               </div>
             )}
           </div>
