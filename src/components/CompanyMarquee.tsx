@@ -1,31 +1,23 @@
-const FEATURED_COMPANIES = [
-  { name: 'Google', slug: 'google' },
-  { name: 'NVIDIA', slug: 'nvidia' },
-  { name: 'Amazon', slug: 'amazon' },
-  { name: 'Anthropic', slug: 'anthropic' },
-  { name: 'Qualcomm', slug: 'qualcomm' },
-  { name: 'Cisco', slug: 'cisco' },
-  { name: 'Airbus', slug: 'airbus' },
-  { name: 'Citi', slug: 'citi' },
-  { name: 'Yahoo', slug: 'yahoo' },
-] as const
+import companies, { type CompanyEntry } from 'virtual:companies'
 
-function MarqueeItem({ name, slug }: { name: string; slug: string }) {
+function MarqueeItem({ name, file }: CompanyEntry) {
   return (
     <div className="group flex shrink-0 items-center gap-2.5 px-6 sm:px-8">
       <img
-        src={`./companies/${slug}.png`}
+        src={`./companies/${file}`}
         alt={`${name} logo`}
         className="h-5 w-5 object-contain opacity-60 grayscale transition-all duration-300 group-hover:scale-110 group-hover:opacity-100 group-hover:grayscale-0"
       />
       <span className="font-mono text-xs tracking-[0.12em] text-[#525866] uppercase transition-colors duration-200 group-hover:text-[#111318]">
-        {name}
+        {name.toUpperCase()}
       </span>
     </div>
   )
 }
 
 export function CompanyMarquee() {
+  if (companies.length === 0) return null
+
   return (
     <section
       aria-label="Featured alumni organizations"
@@ -46,10 +38,10 @@ export function CompanyMarquee() {
           }}
         >
           <div className="animate-marquee items-center">
-            {FEATURED_COMPANIES.map((company) => (
+            {companies.map((company) => (
               <MarqueeItem key={`a-${company.slug}`} {...company} />
             ))}
-            {FEATURED_COMPANIES.map((company) => (
+            {companies.map((company) => (
               <MarqueeItem key={`b-${company.slug}`} {...company} />
             ))}
           </div>
