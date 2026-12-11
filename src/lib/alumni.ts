@@ -95,6 +95,29 @@ export function getInitials(name: string): string {
   return (parts[0][0] + parts[parts.length - 1][0]).toUpperCase()
 }
 
+/**
+ * Normalizes a LinkedIn profile URL into a canonical primary key
+ * (lowercase, https, no www., no query/hash, no trailing slash).
+ */
+export function normalizeLinkedInUrl(url?: string): string {
+  const trimmed = (url ?? '').trim()
+  if (!trimmed) return ''
+
+  try {
+    const withProtocol = /^https?:\/\//i.test(trimmed) ? trimmed : `https://${trimmed}`
+    const parsed = new URL(withProtocol)
+    const host = parsed.hostname.toLowerCase().replace(/^www\./, '')
+    const path = parsed.pathname.replace(/\/+$/, '').toLowerCase()
+    return `https://${host}${path}`
+  } catch {
+    return trimmed
+      .toLowerCase()
+      .replace(/^https?:\/\/(www\.)?/, 'https://')
+      .split(/[?#]/)[0]
+      .replace(/\/+$/, '')
+  }
+}
+
 export async function fetchAlumniData(csvPath = './data/psg_cse_alumni.csv'): Promise<AlumniRecord[]> {
   const response = await fetch(csvPath)
   if (!response.ok) {
@@ -107,35 +130,62 @@ export async function fetchAlumniData(csvPath = './data/psg_cse_alumni.csv'): Pr
     skipEmptyLines: true,
   })
 
-  return parsed.data
-    .filter((row) => {
-      const name = row.Name?.trim()
-      const isPsgCse = (row['PSG CSE'] ?? '').trim().toLowerCase() === 'yes'
-      return Boolean(name) && isPsgCse
-    })
-    .map((row, index) => {
-      const name = row.Name!.trim()
-      const { course, degreeType } = extractPsgCseCourse(row.Education)
-      const company = (row['Latest Company'] ?? '').trim()
-      const designation = (row['Latest Position'] ?? '').trim()
-      return {
-        id: `${name.toLowerCase().replace(/[^a-z0-9]+/g, '-')}-${index}`,
-        name,
-        profilePic: (row['Profile Pic'] ?? '').trim(),
-        company,
-        companies: splitCommaSeparated(company),
-        designation,
-        designations: splitCommaSeparated(designation),
-        course,
-        degreeType,
-        year: (row['PSG Year'] ?? '').trim(),
-        linkedinUrl: (row['LinkedIn URL'] ?? '').trim(),
-      }
-    })
-    .sort((a, b) => {
-      const yearA = /^\d+$/.test(a.year) ? Number(a.year) : Number.POSITIVE_INFINITY
-      const yearB = /^\d+$/.test(b.year) ? Number(b.year) : Number.POSITIVE_INFINITY
-      if (yearA !== yearB) return yearA - yearB
-      return a.name.localeCompare(b.name)
-    })
+  const recordsByKey = new Map<string, AlumniRecord>()
+
+  parsed.data.forEach((row, index) => {
+    const name = row.Name?.trim()
+    const isPsgCse = (row['PSG CSE'] ?? '').trim().toLowerCase() === 'yes'
+    if (!name || !isPsgCse) return
+
+    const { course, degreeType } = extractPsgCseCourse(row.Education)
+    const company = (row['Latest Company'] ?? '').trim()
+    const designation = (row['Latest Position'] ?? '').trim()
+    const rawLinkedinUrl = (row['LinkedIn URL'] ?? '').trim()
+    const normalizedLinkedin = normalizeLinkedInUrl(rawLinkedinUrl)
+    const primaryKey =
+      normalizedLinkedin || `no-linkedin-${name.toLowerCase().replace(/[^a-z0-9]+/g, '-')}-${index}`
+
+    const incoming: AlumniRecord = {
+      id: primaryKey,
+      name,
+      profilePic: (row['Profile Pic'] ?? '').trim(),
+      company,
+      companies: splitCommaSeparated(company),
+      designation,
+      designations: splitCommaSeparated(designation),
+      course,
+      degreeType,
+      year: (row['PSG Year'] ?? '').trim(),
+      linkedinUrl: rawLinkedinUrl,
+    }
+
+    const existing = recordsByKey.get(primaryKey)
+    if (!existing) {
+      recordsByKey.set(primaryKey, incoming)
+      return
+    }
+
+    // Merge any missing fields from a duplicate row into the existing record
+    if (!existing.profilePic && incoming.profilePic) existing.profilePic = incoming.profilePic
+    if (!existing.company && incoming.company) {
+      existing.company = incoming.company
+      existing.companies = incoming.companies
+    }
+    if (!existing.designation && incoming.designation) {
+      existing.designation = incoming.designation
+      existing.designations = incoming.designations
+    }
+    if (!existing.year && incoming.year) existing.year = incoming.year
+    if (existing.degreeType === 'Other' && incoming.degreeType !== 'Other') {
+      existing.course = incoming.course
+      existing.degreeType = incoming.degreeType
+    }
+  })
+
+  return Array.from(recordsByKey.values()).sort((a, b) => {
+    const yearA = /^\d+$/.test(a.year) ? Number(a.year) : Number.POSITIVE_INFINITY
+    const yearB = /^\d+$/.test(b.year) ? Number(b.year) : Number.POSITIVE_INFINITY
+    if (yearA !== yearB) return yearA - yearB
+    return a.name.localeCompare(b.name)
+  })
 }
