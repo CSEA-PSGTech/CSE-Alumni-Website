@@ -104,17 +104,25 @@ export function normalizeLinkedInUrl(url?: string): string {
   if (!trimmed) return ''
 
   try {
-    const withProtocol = /^https?:\/\//i.test(trimmed) ? trimmed : `https://${trimmed}`
+    const hasProtocol = /^https?:\/\//i.test(trimmed)
+    const looksLikeDomain = /^[^/]+\.[^/]+/.test(trimmed)
+
+    if (!hasProtocol && !looksLikeDomain) {
+      const segments = trimmed.split(/[?#]/)[0].split('/').filter(Boolean)
+      return (segments[segments.length - 1] ?? '').toLowerCase()
+    }
+
+    const withProtocol = hasProtocol ? trimmed : `https://${trimmed}`
     const parsed = new URL(withProtocol)
-    const host = parsed.hostname.toLowerCase().replace(/^www\./, '')
-    const path = parsed.pathname.replace(/\/+$/, '').toLowerCase()
-    return `https://${host}${path}`
+    const segments = parsed.pathname.split('/').filter(Boolean)
+    return (segments[segments.length - 1] ?? '').toLowerCase()
   } catch {
-    return trimmed
-      .toLowerCase()
-      .replace(/^https?:\/\/(www\.)?/, 'https://')
+    const clean = trimmed
       .split(/[?#]/)[0]
+      .replace(/^https?:\/\/[^/]+/i, '')
       .replace(/\/+$/, '')
+    const segments = clean.split('/').filter(Boolean)
+    return (segments[segments.length - 1] ?? '').toLowerCase()
   }
 }
 
