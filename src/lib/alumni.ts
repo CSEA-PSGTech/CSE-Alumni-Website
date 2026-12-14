@@ -9,6 +9,8 @@ export interface RawAlumniRow {
   'PSG CSE'?: string
   'PSG Year'?: string
   'LinkedIn URL'?: string
+  notes?: string
+  Notes?: string
 }
 
 export interface AlumniRecord {
@@ -23,6 +25,7 @@ export interface AlumniRecord {
   degreeType: string
   year: string
   linkedinUrl: string
+  notes: string[]
 }
 
 /**
@@ -165,6 +168,7 @@ export async function fetchAlumniData(csvPath = './data/psg_cse_alumni.csv'): Pr
       degreeType,
       year: (row['PSG Year'] ?? '').trim(),
       linkedinUrl: rawLinkedinUrl,
+      notes: splitCommaSeparated((row.notes ?? row.Notes ?? '').trim()),
     }
 
     const existing = recordsByKey.get(primaryKey)
@@ -187,6 +191,15 @@ export async function fetchAlumniData(csvPath = './data/psg_cse_alumni.csv'): Pr
     if (existing.degreeType === 'Other' && incoming.degreeType !== 'Other') {
       existing.course = incoming.course
       existing.degreeType = incoming.degreeType
+    }
+    if (incoming.notes.length > 0) {
+      const seen = new Set(existing.notes.map((n) => n.toLowerCase()))
+      for (const note of incoming.notes) {
+        if (!seen.has(note.toLowerCase())) {
+          seen.add(note.toLowerCase())
+          existing.notes.push(note)
+        }
+      }
     }
   })
 

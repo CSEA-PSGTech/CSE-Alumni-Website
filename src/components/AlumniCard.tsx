@@ -113,6 +113,33 @@ function Portrait({
   )
 }
 
+function NotesList({ notes, compact = false }: { notes: string[]; compact?: boolean }) {
+  if (notes.length === 0) return null
+
+  return (
+    <div
+      className={
+        compact
+          ? 'mt-1.5 flex flex-col gap-0.5 border-l-2 border-[#E2DDD5] pl-2 transition-colors duration-200 group-hover:border-[#1B4DFF]/60'
+          : 'mt-2.5 flex flex-col gap-1 border-l-2 border-[#E2DDD5] pl-2.5 transition-colors duration-200 group-hover:border-[#1B4DFF]/60'
+      }
+    >
+      {notes.map((note) => (
+        <p
+          key={note}
+          className={
+            compact
+              ? 'text-[11.5px] leading-snug text-[#525866]'
+              : 'text-[12px] leading-[1.45] text-[#525866]'
+          }
+        >
+          {note}
+        </p>
+      ))}
+    </div>
+  )
+}
+
 function getDesignationLines(alumni: AlumniRecord): string[] {
   const uniqueDesignations = deduplicateCaseInsensitive(alumni.designations)
   if (uniqueDesignations.length > 0) return uniqueDesignations
@@ -131,6 +158,7 @@ export function AlumniCard({
 }) {
   const { ref, isVisible } = useRevealOnScroll<HTMLElement>()
   const designationLines = getDesignationLines(alumni)
+  const notes = deduplicateCaseInsensitive(alumni.notes)
   const delayMs = (index % 3) * 55
 
   return (
@@ -197,6 +225,8 @@ export function AlumniCard({
                 ))}
               </div>
             )}
+
+            <NotesList notes={notes} />
           </div>
         </div>
       </div>
@@ -224,6 +254,7 @@ export function AlumniListRow({
 }) {
   const { ref, isVisible } = useRevealOnScroll<HTMLElement>()
   const designationLines = getDesignationLines(alumni)
+  const notes = deduplicateCaseInsensitive(alumni.notes)
   const delayMs = (index % 8) * 25
 
   return (
@@ -250,6 +281,7 @@ export function AlumniListRow({
               {designationLines.join(' · ')}
             </p>
           )}
+          <NotesList notes={notes} compact />
         </div>
       </div>
 

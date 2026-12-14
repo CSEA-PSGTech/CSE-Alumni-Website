@@ -145,6 +145,7 @@ export function App() {
           item.course,
           item.degreeType,
           item.year,
+          item.notes.join(' '),
         ]),
       }))
       .filter((entry): entry is { item: AlumniRecord; score: number } => entry.score !== null)
