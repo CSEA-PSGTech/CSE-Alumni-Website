@@ -63,6 +63,7 @@ function companiesPlugin(): Plugin {
 
 export default defineConfig({
   base: './',
+  envPrefix: ['VITE_', 'API_'],
   plugins: [react(), tailwindcss(), companiesPlugin()],
   resolve: {
     alias: {
