@@ -1,19 +1,33 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { ArrowUp, LayoutGrid, List, Search, X } from 'lucide-react'
 import { HeaderLogoStrip } from '@/components/HeaderLogoStrip'
 import { CompanyMarquee } from '@/components/CompanyMarquee'
 import { AlumniCard, AlumniListRow } from '@/components/AlumniCard'
-import { fetchAlumniData, type AlumniRecord } from '@/lib/alumni'
+import {
+  fetchAlumniFromCsv,
+  fetchAlumniPage,
+  fetchAlumniStats,
+  getApiBaseUrl,
+  mergeYearGroups,
+  searchAlumniPage,
+  type AlumniRecord,
+  type AlumniYearGroup,
+  type PublicProfileStatsResponse,
+} from '@/lib/alumni'
 import { fuzzyScore } from '@/lib/fuzzy'
 import { useCountUp, useRevealOnScroll } from '@/lib/motion'
 
 const PAGE_SIZE = 24
+const SEARCH_DEBOUNCE_MS = 300
 
 type ViewMode = 'grid' | 'list'
+type DataMode = 'api' | 'csv'
 
-interface BatchGroup {
-  year: string
-  items: AlumniRecord[]
+function parseDecadeRange(decade: string): { yearFrom?: number; yearTo?: number } {
+  const match = /^(\d{4})s$/.exec(decade)
+  if (!match) return {}
+  const start = Number(match[1])
+  return { yearFrom: start, yearTo: start + 9 }
 }
 
 function getDecadeLabel(year: string): string | null {
@@ -58,33 +72,171 @@ function BatchSectionHeader({ year, count }: { year: string; count: number }) {
 }
 
 export function App() {
-  const [alumni, setAlumni] = useState<AlumniRecord[]>([])
+  const apiBaseUrl = useMemo(() => getApiBaseUrl(), [])
+  const [dataMode, setDataMode] = useState<DataMode>(apiBaseUrl ? 'api' : 'csv')
+
+  // API mode state
+  const [apiGroups, setApiGroups] = useState<AlumniYearGroup[]>([])
+  const [apiStats, setApiStats] = useState<PublicProfileStatsResponse | null>(null)
+  const [apiPage, setApiPage] = useState(0)
+  const [apiTotal, setApiTotal] = useState(0)
+  const [apiHasNext, setApiHasNext] = useState(false)
+  const [loadingMore, setLoadingMore] = useState(false)
+
+  // CSV fallback mode state
+  const [csvAlumni, setCsvAlumni] = useState<AlumniRecord[]>([])
+  const [csvVisibleCount, setCsvVisibleCount] = useState(PAGE_SIZE)
+
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
 
   const [query, setQuery] = useState('')
+  const [debouncedQuery, setDebouncedQuery] = useState('')
   const [selectedDecade, setSelectedDecade] = useState<string>('all')
   const [viewMode, setViewMode] = useState<ViewMode>('grid')
-  const [visibleCount, setVisibleCount] = useState(PAGE_SIZE)
   const [showBackToTop, setShowBackToTop] = useState(false)
 
+  const initializedRef = useRef(false)
+  const reqIdRef = useRef(0)
+  const activeAbortRef = useRef<AbortController | null>(null)
+
+  // Debounce search query for API requests
   useEffect(() => {
-    let active = true
-    fetchAlumniData()
-      .then((records) => {
-        if (active) {
-          setAlumni(records)
-          setLoading(false)
-        }
-      })
-      .catch((err: unknown) => {
-        if (active) {
-          setError(err instanceof Error ? err.message : 'Unable to load alumni data')
-          setLoading(false)
-        }
-      })
+    const trimmed = query.trim()
+    if (trimmed === debouncedQuery) return
+    const timer = window.setTimeout(() => {
+      setDebouncedQuery(trimmed)
+    }, SEARCH_DEBOUNCE_MS)
+    return () => window.clearTimeout(timer)
+  }, [query, debouncedQuery])
+
+  const loadCsvFallback = useCallback(async (signal?: AbortSignal) => {
+    try {
+      const records = await fetchAlumniFromCsv()
+      if (signal?.aborted) return
+      setDataMode('csv')
+      setCsvAlumni(records)
+      setCsvVisibleCount(PAGE_SIZE)
+      setError(null)
+    } catch (err: unknown) {
+      if (signal?.aborted) return
+      setError(err instanceof Error ? err.message : 'Unable to load alumni data')
+    } finally {
+      if (!signal?.aborted) {
+        setLoading(false)
+      }
+    }
+  }, [])
+
+  // Initial load
+  useEffect(() => {
+    const controller = new AbortController()
+    const run = async () => {
+      if (!apiBaseUrl) {
+        await loadCsvFallback(controller.signal)
+        initializedRef.current = true
+        return
+      }
+
+      try {
+        const [statsRes, pageRes] = await Promise.all([
+          fetchAlumniStats(apiBaseUrl, true, controller.signal),
+          fetchAlumniPage(apiBaseUrl, {
+            page: 0,
+            limit: PAGE_SIZE,
+            matched: true,
+            signal: controller.signal,
+          }),
+        ])
+        if (controller.signal.aborted) return
+        setDataMode('api')
+        setApiStats(statsRes)
+        setApiGroups(pageRes.groups)
+        setApiPage(pageRes.page)
+        setApiTotal(pageRes.total)
+        setApiHasNext(pageRes.hasNext)
+        setError(null)
+        setLoading(false)
+      } catch (err: unknown) {
+        if (controller.signal.aborted) return
+        console.warn('Alumni API unavailable, falling back to local CSV.', err)
+        await loadCsvFallback(controller.signal)
+      } finally {
+        initializedRef.current = true
+      }
+    }
+
+    void run()
     return () => {
-      active = false
+      controller.abort()
+    }
+  }, [apiBaseUrl, loadCsvFallback])
+
+  const fetchApiResults = useCallback(
+    async (nextPage: number, append: boolean) => {
+      if (!apiBaseUrl || dataMode !== 'api') return
+
+      activeAbortRef.current?.abort()
+      const controller = new AbortController()
+      activeAbortRef.current = controller
+      const reqId = ++reqIdRef.current
+
+      if (append) {
+        setLoadingMore(true)
+      } else {
+        setLoading(true)
+      }
+      setError(null)
+
+      const { yearFrom, yearTo } = parseDecadeRange(selectedDecade)
+      try {
+        const res = debouncedQuery
+          ? await searchAlumniPage(apiBaseUrl, {
+              q: debouncedQuery,
+              page: nextPage,
+              limit: PAGE_SIZE,
+              matched: true,
+              yearFrom,
+              yearTo,
+              signal: controller.signal,
+            })
+          : await fetchAlumniPage(apiBaseUrl, {
+              page: nextPage,
+              limit: PAGE_SIZE,
+              matched: true,
+              yearFrom,
+              yearTo,
+              signal: controller.signal,
+            })
+
+        if (reqId !== reqIdRef.current || controller.signal.aborted) return
+
+        setApiGroups((prev) => (append ? mergeYearGroups(prev, res.groups) : res.groups))
+        setApiPage(res.page)
+        setApiTotal(res.total)
+        setApiHasNext(res.hasNext)
+      } catch (err: unknown) {
+        if (reqId !== reqIdRef.current || controller.signal.aborted) return
+        setError(err instanceof Error ? err.message : 'Unable to load alumni data')
+      } finally {
+        if (reqId === reqIdRef.current && !controller.signal.aborted) {
+          setLoading(false)
+          setLoadingMore(false)
+        }
+      }
+    },
+    [apiBaseUrl, dataMode, debouncedQuery, selectedDecade],
+  )
+
+  // Refetch page 0 when search query or decade filter changes in API mode
+  useEffect(() => {
+    if (!initializedRef.current || dataMode !== 'api') return
+    void fetchApiResults(0, false)
+  }, [dataMode, debouncedQuery, selectedDecade, fetchApiResults])
+
+  useEffect(() => {
+    return () => {
+      activeAbortRef.current?.abort()
     }
   }, [])
 
@@ -96,42 +248,56 @@ export function App() {
     return () => window.removeEventListener('scroll', onScroll)
   }, [])
 
-  const years = useMemo(() => {
+  const csvYears = useMemo(() => {
     const unique = Array.from(
-      new Set(alumni.map((a) => a.year).filter((y) => /^\d{4}$/.test(y)))
+      new Set(csvAlumni.map((a) => a.year).filter((y) => /^\d{4}$/.test(y))),
     )
     return unique.sort((a, b) => Number(a) - Number(b))
-  }, [alumni])
+  }, [csvAlumni])
 
   const decades = useMemo(() => {
+    if (dataMode === 'api') {
+      return (apiStats?.decades ?? []).map((d) => `${d}s`)
+    }
     const set = new Set<string>()
-    for (const y of years) {
+    for (const y of csvYears) {
       const dec = getDecadeLabel(y)
       if (dec) set.add(dec)
     }
     return Array.from(set)
-  }, [years])
+  }, [dataMode, apiStats, csvYears])
 
-  const companyCount = useMemo(() => {
+  const csvCompanyCount = useMemo(() => {
     return new Set(
-      alumni.flatMap((a) => a.companies).map((c) => c.toLowerCase()).filter(Boolean)
+      csvAlumni.flatMap((a) => a.companies).map((c) => c.toLowerCase()).filter(Boolean),
     ).size
-  }, [alumni])
+  }, [csvAlumni])
 
-  const animatedAlumniCount = useCountUp(alumni.length, 850)
-  const animatedCompanyCount = useCountUp(companyCount, 850)
+  const totalAlumniStat = dataMode === 'api' ? (apiStats?.total ?? apiTotal) : csvAlumni.length
+  const totalCompanyStat = dataMode === 'api' ? (apiStats?.companyCount ?? 0) : csvCompanyCount
+
+  const animatedAlumniCount = useCountUp(totalAlumniStat, 850)
+  const animatedCompanyCount = useCountUp(totalCompanyStat, 850)
 
   const yearSpan = useMemo(() => {
-    if (years.length === 0) return '—'
-    if (years.length === 1) return years[0]
-    return `${years[0]}–${years[years.length - 1]}`
-  }, [years])
+    if (dataMode === 'api') {
+      const min = apiStats?.minYear
+      const max = apiStats?.maxYear
+      if (!min && !max) return '—'
+      if (min && max && min !== max) return `${min}–${max}`
+      return String(min ?? max)
+    }
+    if (csvYears.length === 0) return '—'
+    if (csvYears.length === 1) return csvYears[0]
+    return `${csvYears[0]}–${csvYears[csvYears.length - 1]}`
+  }, [dataMode, apiStats, csvYears])
 
-  const filtered = useMemo(() => {
+  const csvFiltered = useMemo(() => {
+    if (dataMode !== 'csv') return []
     const base =
       selectedDecade === 'all'
-        ? alumni
-        : alumni.filter((item) => getDecadeLabel(item.year) === selectedDecade)
+        ? csvAlumni
+        : csvAlumni.filter((item) => getDecadeLabel(item.year) === selectedDecade)
 
     if (!query.trim()) return base
 
@@ -151,15 +317,20 @@ export function App() {
       .filter((entry): entry is { item: AlumniRecord; score: number } => entry.score !== null)
       .sort((a, b) => b.score - a.score)
       .map((entry) => entry.item)
-  }, [alumni, query, selectedDecade])
+  }, [dataMode, csvAlumni, query, selectedDecade])
 
-  const visibleAlumni = useMemo(
-    () => filtered.slice(0, visibleCount),
-    [filtered, visibleCount]
-  )
+  const visibleAlumni = useMemo(() => {
+    if (dataMode === 'api') {
+      return apiGroups.flatMap((group) => group.items)
+    }
+    return csvFiltered.slice(0, csvVisibleCount)
+  }, [dataMode, apiGroups, csvFiltered, csvVisibleCount])
 
-  const batchGroups = useMemo<BatchGroup[]>(() => {
-    const groups: BatchGroup[] = []
+  const batchGroups = useMemo<AlumniYearGroup[]>(() => {
+    if (dataMode === 'api') {
+      return apiGroups
+    }
+    const groups: AlumniYearGroup[] = []
     for (const item of visibleAlumni) {
       const label = item.year || 'Other'
       const last = groups[groups.length - 1]
@@ -170,20 +341,30 @@ export function App() {
       }
     }
     return groups
-  }, [visibleAlumni])
+  }, [dataMode, apiGroups, visibleAlumni])
 
-  const hasMore = visibleCount < filtered.length
+  const matchedTotal = dataMode === 'api' ? apiTotal : csvFiltered.length
+  const hasMore = dataMode === 'api' ? apiHasNext : csvVisibleCount < csvFiltered.length
   const hasActiveFilters = query !== '' || selectedDecade !== 'all'
-  const showBatchHeaders = viewMode === 'grid' && query.trim() === ''
+  const showBatchHeaders =
+    viewMode === 'grid' && (dataMode === 'api' ? debouncedQuery === '' : query.trim() === '')
   const progressPercent =
-    filtered.length > 0
-      ? Math.min(100, Math.round((visibleAlumni.length / filtered.length) * 100))
-      : 0
+    matchedTotal > 0 ? Math.min(100, Math.round((visibleAlumni.length / matchedTotal) * 100)) : 0
 
   function resetFilters() {
     setQuery('')
+    setDebouncedQuery('')
     setSelectedDecade('all')
-    setVisibleCount(PAGE_SIZE)
+    setCsvVisibleCount(PAGE_SIZE)
+  }
+
+  function handleLoadMore() {
+    if (dataMode === 'api') {
+      if (loadingMore || !apiHasNext) return
+      void fetchApiResults(apiPage + 1, true)
+    } else {
+      setCsvVisibleCount((count) => count + PAGE_SIZE)
+    }
   }
 
   return (
@@ -283,8 +464,12 @@ export function App() {
                   type="text"
                   value={query}
                   onChange={(e) => {
-                    setQuery(e.target.value)
-                    setVisibleCount(PAGE_SIZE)
+                    const next = e.target.value
+                    setQuery(next)
+                    if (next.trim() === '') {
+                      setDebouncedQuery('')
+                    }
+                    setCsvVisibleCount(PAGE_SIZE)
                   }}
                   placeholder="Search by name, company, designation, course, or batch..."
                   aria-label="Search alumni"
@@ -305,7 +490,7 @@ export function App() {
 
             <div className="flex items-center justify-between gap-4 sm:justify-end">
               <span className="font-mono text-[11px] tracking-wider text-[#525866] uppercase tabular-nums">
-                Showing {visibleAlumni.length} of {filtered.length}
+                Showing {visibleAlumni.length} of {matchedTotal}
               </span>
 
               <div
@@ -352,7 +537,7 @@ export function App() {
                 type="button"
                 onClick={() => {
                   setSelectedDecade('all')
-                  setVisibleCount(PAGE_SIZE)
+                  setCsvVisibleCount(PAGE_SIZE)
                 }}
                 className={`border-b-2 pb-0.5 font-mono text-xs transition-all duration-200 ${
                   selectedDecade === 'all'
@@ -368,7 +553,7 @@ export function App() {
                   type="button"
                   onClick={() => {
                     setSelectedDecade(decade)
-                    setVisibleCount(PAGE_SIZE)
+                    setCsvVisibleCount(PAGE_SIZE)
                   }}
                   className={`border-b-2 pb-0.5 font-mono text-xs tabular-nums transition-all duration-200 ${
                     selectedDecade === decade
@@ -405,10 +590,19 @@ export function App() {
             ))}
           </div>
         ) : error ? (
-          <div className="border-t border-b border-red-300 bg-red-50/60 px-4 py-6 text-center text-sm text-red-800">
-            {error}
+          <div className="flex flex-col items-center gap-3 border-t border-b border-red-300 bg-red-50/60 px-4 py-6 text-center text-sm text-red-800">
+            <p>{error}</p>
+            {dataMode === 'api' && (
+              <button
+                type="button"
+                onClick={() => void fetchApiResults(0, false)}
+                className="rounded-[2px] border border-red-300 bg-white px-4 py-1.5 font-mono text-xs uppercase tracking-wider text-red-800 transition-colors hover:bg-red-100"
+              >
+                Retry
+              </button>
+            )}
           </div>
-        ) : filtered.length === 0 ? (
+        ) : matchedTotal === 0 ? (
           <div className="border-t border-b border-[#E2DDD5] py-14 text-center">
             <p className="font-serif text-xl italic text-[#111318]">
               No alumni match {query.trim() ? `"${query.trim()}"` : 'the selected batch era'}.
@@ -451,10 +645,10 @@ export function App() {
         )}
 
         {/* Editorial Pagination Footer */}
-        {!loading && !error && filtered.length > 0 && (
+        {!loading && !error && matchedTotal > 0 && (
           <footer className="mt-14 flex flex-col items-center gap-4 border-t border-[#E2DDD5] pt-8">
             <p className="font-mono text-xs tracking-wider text-[#525866] uppercase tabular-nums">
-              Showing {visibleAlumni.length} of {filtered.length} alumni
+              Showing {visibleAlumni.length} of {matchedTotal} alumni
             </p>
             <div className="h-0.5 w-48 overflow-hidden bg-[#E2DDD5]">
               <div
@@ -465,10 +659,13 @@ export function App() {
             {hasMore && (
               <button
                 type="button"
-                onClick={() => setVisibleCount((count) => count + PAGE_SIZE)}
-                className="mt-1 inline-flex items-center justify-center rounded-[2px] border border-[#111318] bg-transparent px-7 py-2.5 font-mono text-xs font-medium tracking-[0.16em] text-[#111318] uppercase transition-all duration-200 hover:-translate-y-0.5 hover:bg-[#111318] hover:text-[#FAF8F4]"
+                onClick={handleLoadMore}
+                disabled={loadingMore}
+                className="mt-1 inline-flex items-center justify-center rounded-[2px] border border-[#111318] bg-transparent px-7 py-2.5 font-mono text-xs font-medium tracking-[0.16em] text-[#111318] uppercase transition-all duration-200 hover:-translate-y-0.5 hover:bg-[#111318] hover:text-[#FAF8F4] disabled:pointer-events-none disabled:opacity-50"
               >
-                Load next {Math.min(PAGE_SIZE, filtered.length - visibleAlumni.length)}
+                {loadingMore
+                  ? 'Loading...'
+                  : `Load next ${Math.min(PAGE_SIZE, matchedTotal - visibleAlumni.length)}`}
               </button>
             )}
           </footer>
